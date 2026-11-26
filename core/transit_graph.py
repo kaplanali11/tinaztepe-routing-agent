@@ -1,4 +1,4 @@
-"""ESHOT / İZBAN GTFS verisinden toplu taşıma grafı kurar (K2, Hafta 7-9).
+"""ESHOT, İZBAN, İzmir Metro ve Tramvay GTFS verilerinden toplu taşıma grafı kurar (K2).
 
 Graf yapısı (MDP ajanının kenar sözleşmesine uygun):
     ('S', kaynak, stop_id)  durak düğümü (yaya olarak bulunulan yer)
@@ -9,16 +9,17 @@ Kenarlar:
     S -> B(k)      mode='transit'  : hatta binme; bekleme = sefer aralığı / 2
     B(k) -> B(k+1) mode='transit'  : araç içi yolculuk (GTFS süre farkı)
     B(k) -> S(k)   mode='transfer' : inip aktarma; aktarma cezası uygulanır
-    S <-> S'       mode='walk'     : 250 m içindeki duraklar arası yürüme
+    S <-> S'       mode='walk'     : 350 m içindeki duraklar arası yürüme
     P -> S, S -> P, B -> P mode='walk' : erişim ve hedefe yürüme
 
-Sefer sıklığı seçilen saate (hour) göre hesaplanır: o saatte kalkan sefer sayısı
-n ise sefer aralığı 60/n dk, beklenen bekleme 30/n dk (en çok 30 dk).
-Rötar olasılığı GTFS'te yoktur; varsayımsal (delay_risk) olarak modele verilir.
+Moda göre baz rötar riski (MDP'nin raylı sistemleri yoğun saatte tercih edebilmesi için):
+    metro : 0.03 (izole yeraltı hattı)
+    tram  : 0.07 (yarı izole hat)
+    izban : 0.12 (banliyö demiryolu)
+    eshot : 0.22 (karayolu trafiğine açık otobüs)
 """
 from __future__ import annotations
 
-import math
 import os
 import pickle
 from collections import defaultdict
@@ -36,10 +37,11 @@ except ImportError:  # pragma: no cover
 WALK_KPH = 4.5
 DETOUR = 1.3             # kuş uçuşu mesafe -> gerçek yürüme mesafesi katsayısı
 MAX_WAIT_MIN = 30.0
-BOARD_DELAY_RISK = 0.15  # varsayım: binişte sefer rötar olasılığı (baz)
-STOP_WALK_M = 250.0
+STOP_WALK_M = 350.0      # Metro/İZBAN çıkışı ile ESHOT durağı arası aktarma yürümesi
 DAY_COLUMN = {"weekday": "monday", "saturday": "saturday", "sunday": "sunday"}
-SOURCES = ("eshot", "izban")
+SOURCES = ("eshot", "izban", "metro", "tram")
+SOURCE_LABEL = {"eshot": "ESHOT", "izban": "İZBAN", "metro": "Metro", "tram": "Tramvay"}
+SOURCE_DELAY_RISK = {"metro": 0.03, "tram": 0.07, "izban": 0.12, "eshot": 0.22}
 
 
 def _haversine_m(lat1, lon1, lat2, lon2):
@@ -55,12 +57,16 @@ def _to_minutes(series: pd.Series) -> pd.Series:
 
 def _extract_source(folder: str, src: str, day_type: str):
     """Tek bir GTFS klasöründen (desen listesi, durak sözlüğü) çıkarır."""
+    if not os.path.exists(os.path.join(folder, "stops.txt")):
+        return [], {}
     col = DAY_COLUMN[day_type]
     cal = pd.read_csv(os.path.join(folder, "calendar.txt"), dtype={"service_id": str})
     sids = set(cal.loc[cal[col] == 1, "service_id"])
 
     trips = pd.read_csv(os.path.join(folder, "trips.txt"), dtype=str)
     trips = trips[trips.service_id.isin(sids)].copy()
+    if trips.empty:
+        return [], {}
     if "direction_id" not in trips:
         trips["direction_id"] = "0"
     trips["direction_id"] = trips["direction_id"].fillna("0")
@@ -68,11 +74,22 @@ def _extract_source(folder: str, src: str, day_type: str):
     dir_of = dict(zip(trips.trip_id, trips.direction_id))
 
     routes = pd.read_csv(os.path.join(folder, "routes.txt"), dtype=str)
-    name_col = "route_short_name" if "route_short_name" in routes else "route_id"
-    names = dict(zip(routes.route_id, routes[name_col].fillna(routes.route_id)))
+    prefix = SOURCE_LABEL.get(src, src.upper())
+    names: Dict[str, str] = {}
+    for r in routes.itertuples():
+        short = getattr(r, "route_short_name", None)
+        long_n = getattr(r, "route_long_name", None)
+        label = short if pd.notna(short) and str(short).strip() else (
+            long_n if pd.notna(long_n) and str(long_n).strip() else r.route_id
+        )
+        label_s = str(label).strip()
+        names[r.route_id] = label_s if prefix.lower() in label_s.lower() else f"{prefix} {label_s}"
 
     stops = pd.read_csv(os.path.join(folder, "stops.txt"), dtype={"stop_id": str})
-    stop_info = {r.stop_id: (float(r.stop_lat), float(r.stop_lon)) for r in stops.itertuples()}
+    stop_info = {
+        r.stop_id: (float(r.stop_lat), float(r.stop_lon), str(getattr(r, "stop_name", r.stop_id)))
+        for r in stops.itertuples()
+    }
 
     st = pd.read_csv(
         os.path.join(folder, "stop_times.txt"),
@@ -106,13 +123,13 @@ def _extract_source(folder: str, src: str, day_type: str):
 
 
 def load_patterns(gtfs_root: str, day_type: str = "weekday", use_cache: bool = True) -> dict:
-    """Tüm kaynaklar için desenleri yükler (ilk seferde ayrıştırıp önbelleğe yazar)."""
-    cache = os.path.join(gtfs_root, f"_patterns_{day_type}.pkl")
+    """Tüm kaynaklar (ESHOT, İZBAN, Metro, Tramvay) için desenleri yükler."""
+    cache = os.path.join(gtfs_root, f"_patterns_v2_{day_type}.pkl")
     if use_cache and os.path.exists(cache):
         with open(cache, "rb") as f:
             return pickle.load(f)
     patterns: List[dict] = []
-    stop_info: Dict[tuple, Tuple[float, float]] = {}
+    stop_info: Dict[tuple, Tuple[float, float, str]] = {}
     for src in SOURCES:
         p, s = _extract_source(os.path.join(gtfs_root, src), src, day_type)
         patterns += p
@@ -133,7 +150,7 @@ def _walk_min(dist_m: float) -> float:
 
 
 def build_transit_graph(bundle: dict, hour: int) -> nx.MultiDiGraph:
-    """Seçilen saat için toplu taşıma grafını kurar."""
+    """Seçilen saat için tüm İzmir toplu taşıma grafını kurar."""
     g = nx.MultiDiGraph()
     onboard_at: Dict[tuple, list] = defaultdict(list)
     stop_info = bundle["stops"]
@@ -147,16 +164,17 @@ def build_transit_graph(bundle: dict, hour: int) -> nx.MultiDiGraph:
         if any(k not in stop_info for k in keys):
             continue
         wait = min(30.0 / n, MAX_WAIT_MIN)
+        delay_risk = SOURCE_DELAY_RISK.get(p["src"], 0.15)
         last = len(keys) - 1
         for k, key in enumerate(keys):
-            lat, lon = stop_info[key]
+            lat, lon, sname = stop_info[key]
             S = ("S", key[0], key[1])
             B = ("B", pi, k)
-            g.add_node(S, lat=lat, lon=lon, kind="stop")
-            g.add_node(B, lat=lat, lon=lon, kind="onboard", line=p["name"])
+            g.add_node(S, lat=lat, lon=lon, name=sname, kind="stop", src=key[0])
+            g.add_node(B, lat=lat, lon=lon, name=sname, kind="onboard", line=p["name"], src=key[0])
             if k < last:
                 _add(g, S, B, mode="transit", wait_min=wait, in_vehicle_min=0.0,
-                     walk_min=0.0, delay_risk=BOARD_DELAY_RISK, line=p["name"])
+                     walk_min=0.0, delay_risk=delay_risk, line=p["name"])
                 _add(g, B, ("B", pi, k + 1), mode="transit", wait_min=0.0,
                      in_vehicle_min=max(0.2, float(p["offs"][k + 1] - p["offs"][k])),
                      walk_min=0.0, delay_risk=0.0, line=p["name"])
@@ -165,9 +183,9 @@ def build_transit_graph(bundle: dict, hour: int) -> nx.MultiDiGraph:
                      in_vehicle_min=0.0, delay_risk=0.0)
                 onboard_at[S].append(B)
 
-    # Yakın duraklar arası yürüme (ızgara ile hızlı komşu arama)
+    # Yakın duraklar arası yürüme (350 m içinde aktarma yürüyüşü)
     stops = [n for n, d in g.nodes(data=True) if d.get("kind") == "stop"]
-    cell = 0.003
+    cell = 0.004
     grid: Dict[tuple, list] = defaultdict(list)
     for n in stops:
         d = g.nodes[n]
@@ -199,10 +217,10 @@ def _nearest_stops(g: nx.MultiDiGraph, lat: float, lon: float, k: int, radius_m:
 
 
 def attach_point(g: nx.MultiDiGraph, lat: float, lon: float, goal: bool,
-                 k: int = 8, radius_m: float = 800.0):
+                 k: int = 10, radius_m: float = 900.0):
     """Başlangıç ('P','origin') veya hedef ('P','goal') noktasını duraklara bağlar."""
     node = ("P", "goal" if goal else "origin")
-    g.add_node(node, lat=lat, lon=lon, kind="point")
+    g.add_node(node, lat=lat, lon=lon, name="DEÜ Tınaztepe" if goal else "Başlangıç", kind="point")
     r = radius_m
     near = []
     while not near and r <= 4000:
@@ -215,7 +233,7 @@ def attach_point(g: nx.MultiDiGraph, lat: float, lon: float, goal: bool,
         if goal:
             _add(g, s, node, mode="walk", walk_min=w)
             for b in g.graph["onboard_at"].get(s, ()):
-                _add(g, b, node, mode="walk", walk_min=w)  # araçtan doğrudan hedefe iniş
+                _add(g, b, node, mode="walk", walk_min=w)
         else:
             _add(g, node, s, mode="walk", walk_min=w)
     return node

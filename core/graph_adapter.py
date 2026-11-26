@@ -53,6 +53,7 @@ def load_drive_graph(path: str) -> nx.MultiDiGraph:
         g.add_edge(
             u, v, k, mode="drive", length_km=length_km, speed_kph=speed,
             signal_wait_min=wait, highway=hw, mid_lat=mid_lat, mid_lon=mid_lon,
+            geometry=d.get("geometry", ""),
             free_min=length_km / speed * 60.0 + wait,
         )
     return g

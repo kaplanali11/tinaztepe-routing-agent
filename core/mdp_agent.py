@@ -332,7 +332,11 @@ class RoutingMDPAgent:
         for _ in range(max_steps):
             if self.is_end(s):
                 break
-            _, a = self.compute_value(s)
+            b = int(round(s.time_min / TIME_BUCKET_MIN))
+            if self._solved_max_bucket is not None:
+                b = min(b, self._solved_max_bucket)
+            s_eval = TinaztepeMDPState(s.node, float(b * TIME_BUCKET_MIN), s.mode)
+            _, a = self.compute_value(s_eval)
             if a is None or a.target in visited:
                 break
             path.append(a)
