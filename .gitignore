@@ -218,3 +218,8 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+data/izmir_full_drive.graphml
+data/gtfs_izmir/
+cache/
+__pycache__/
