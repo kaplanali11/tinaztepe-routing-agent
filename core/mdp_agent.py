@@ -114,6 +114,8 @@ class RoutingMDPAgent:
         self.discount = discount
         self.transit_delay_factor = transit_delay_factor
         self.values: Dict[Tuple, float] = {}
+        # İsteğe bağlı: düğüm -> hedefe serbest akış süresi (güncelleme sırası için)
+        self.node_order: Optional[Dict[Hashable, float]] = None
 
     # ------------------------------------------------------------------ MDP
     def is_end(self, state: TinaztepeMDPState) -> bool:
@@ -208,16 +210,25 @@ class RoutingMDPAgent:
         return q
 
     def get_value(self, state: TinaztepeMDPState) -> float:
-        """V(s): terminalde 0, bilinmeyen durumda 0 (iyimser başlangıç)."""
+        """V(s): terminalde 0; bilinmeyen durumda alt sınır (heuristik) değeri.
+
+        node_order (hedefe serbest akış süresi) verilmişse bilinmeyen/ufuk dışı
+        durumlar için kabul edilebilir (admissible) alt sınır olarak kullanılır;
+        verilmemişse 0 alınır (iyimser başlangıç).
+        """
         if self.is_end(state):
             return 0.0
-        return self.values.get(state.key(), 0.0)
+        key = state.key()
+        if key in self.values:
+            return self.values[key]
+        return self.node_order.get(state.node, 0.0) if self.node_order else 0.0
 
     def compute_value(self, state: TinaztepeMDPState) -> Tuple[float, Optional[TinaztepeAction]]:
         """V(s) = min_a Q(s,a) ve en iyi eylem (argmin)."""
         actions = self.get_actions(state)
         if not actions:
-            return 0.0, None
+            # Terminal değilse çıkmaz sokak: hedefe ulaşılamaz -> sonsuz maliyet
+            return (0.0 if self.is_end(state) else float("inf")), None
         qs = [(self.compute_q_value(state, a), a) for a in actions]
         return min(qs, key=lambda x: x[0])
 
@@ -228,13 +239,21 @@ class RoutingMDPAgent:
         Zaman ayrıklaştırıldığı için durum uzayı sonludur; yakınsayınca durur.
         """
         states = self._reachable_states(start, horizon_min)
+        # Güncelleme sırası: hedefe yakın düğümler önce (Gauss-Seidel için hızlı
+        # yakınsama). node_order verilmemişse geç saatli durumlar önce güncellenir.
+        if self.node_order:
+            states.sort(key=lambda s: self.node_order.get(s.node, float("inf")))
+        else:
+            states.sort(key=lambda s: -s.time_min)
         for _ in range(max_iters):
             delta = 0.0
             for s in states:
                 if self.is_end(s):
                     continue
                 v_new, _ = self.compute_value(s)
-                delta = max(delta, abs(v_new - self.values.get(s.key(), 0.0)))
+                v_old = self.get_value(s)
+                if v_new != v_old:  # inf == inf durumunda değişim 0 sayılır
+                    delta = max(delta, abs(v_new - v_old))
                 self.values[s.key()] = v_new
             if delta < epsilon:
                 break
