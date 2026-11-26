@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from enum import Enum
+import heapq
 from typing import Callable, Dict, Hashable, List, Optional, Tuple
 
 import networkx as nx
@@ -114,8 +115,9 @@ class RoutingMDPAgent:
         self.discount = discount
         self.transit_delay_factor = transit_delay_factor
         self.values: Dict[Tuple, float] = {}
-        # İsteğe bağlı: düğüm -> hedefe serbest akış süresi (güncelleme sırası için)
+        # İsteğe bağlı: düğüm -> hedefe serbest akış süresi (uyumluluk için korunur)
         self.node_order: Optional[Dict[Hashable, float]] = None
+        self._solved_max_bucket: Optional[int] = None
 
     # ------------------------------------------------------------------ MDP
     def is_end(self, state: TinaztepeMDPState) -> bool:
@@ -210,18 +212,17 @@ class RoutingMDPAgent:
         return q
 
     def get_value(self, state: TinaztepeMDPState) -> float:
-        """V(s): terminalde 0; bilinmeyen durumda alt sınır (heuristik) değeri.
-
-        node_order (hedefe serbest akış süresi) verilmişse bilinmeyen/ufuk dışı
-        durumlar için kabul edilebilir (admissible) alt sınır olarak kullanılır;
-        verilmemişse 0 alınır (iyimser başlangıç).
-        """
+        """V(s): terminalde 0; çözülmüşse tablodan, ufuk sonrası son kovadan okur."""
         if self.is_end(state):
             return 0.0
         key = state.key()
         if key in self.values:
             return self.values[key]
-        return self.node_order.get(state.node, 0.0) if self.node_order else 0.0
+        if self._solved_max_bucket is not None and key[1] > self._solved_max_bucket:
+            tail_key = (key[0], self._solved_max_bucket, key[2])
+            if tail_key in self.values:
+                return self.values[tail_key]
+        return 0.0
 
     def compute_value(self, state: TinaztepeMDPState) -> Tuple[float, Optional[TinaztepeAction]]:
         """V(s) = min_a Q(s,a) ve en iyi eylem (argmin)."""
@@ -234,56 +235,108 @@ class RoutingMDPAgent:
 
     def value_iteration(self, start: TinaztepeMDPState, max_iters: int = 50,
                         epsilon: float = 1e-3, horizon_min: float = 240.0) -> Dict[Tuple, float]:
-        """Başlangıçtan erişilebilir durumlar (zaman ufku içinde) üzerinde Value Iteration.
+        """Zaman kovaları üzerinde geriye doğru öncelikli Value Iteration (Prioritized Sweeping).
 
-        Zaman ayrıklaştırıldığı için durum uzayı sonludur; yakınsayınca durur.
+        Pozitif maliyetli stokastik en kısa yol probleminde:
+        1) Zaman kovaları b_max'tan b_start'a geriye doğru çözülür (Markov zaman akışı).
+        2) Her kovada hedef düğümden başlayarak min-heap (Dijkstra sırası) ile Bellman
+           güncellemesi yapılır; böylece eksik durum / sahte kestirme oluşmaz ve
+           büyük graflarda bile tam yakınsama milisaniyeler içinde sağlanır.
         """
-        states = self._reachable_states(start, horizon_min)
-        # Güncelleme sırası: hedefe yakın düğümler önce (Gauss-Seidel için hızlı
-        # yakınsama). node_order verilmemişse geç saatli durumlar önce güncellenir.
-        if self.node_order:
-            states.sort(key=lambda s: self.node_order.get(s.node, float("inf")))
-        else:
-            states.sort(key=lambda s: -s.time_min)
-        for _ in range(max_iters):
-            delta = 0.0
-            for s in states:
-                if self.is_end(s):
-                    continue
-                v_new, _ = self.compute_value(s)
-                v_old = self.get_value(s)
-                if v_new != v_old:  # inf == inf durumunda değişim 0 sayılır
-                    delta = max(delta, abs(v_new - v_old))
-                self.values[s.key()] = v_new
-            if delta < epsilon:
-                break
-        return self.values
+        mode = start.mode
+        allowed = {"drive"} if mode == "car" else {"walk", "transit", "transfer"}
+        b_start = int(round(start.time_min / TIME_BUCKET_MIN))
+        b_max = max(b_start, int(round((start.time_min + horizon_min) / TIME_BUCKET_MIN)))
+        self._solved_max_bucket = b_max
 
-    def _reachable_states(self, start: TinaztepeMDPState, horizon_min: float):
-        seen = {start.key(): start}
-        stack = [start]
-        while stack:
-            s = stack.pop()
-            for a in self.get_actions(s):
-                for nxt, _, _ in self.get_transition_states_and_probs(s, a):
-                    if nxt.time_min - start.time_min > horizon_min:
+        # Ters komşuluk: v <- (u, eylem)
+        rev: Dict[Hashable, List[Tuple[Hashable, TinaztepeAction]]] = {n: [] for n in self.graph.nodes}
+        fwd: Dict[Hashable, List[TinaztepeAction]] = {}
+        for u in self.graph.nodes:
+            acts = [
+                TinaztepeAction(self._action_type_for(d), v, k)
+                for v, k, d in self._edge_iter(u)
+                if d.get("mode", "drive") in allowed
+            ]
+            fwd[u] = acts
+            for a in acts:
+                rev[a.target].append((u, a))
+
+        inf = float("inf")
+        for b in range(b_max, b_start - 1, -1):
+            t_b = float(b * TIME_BUCKET_MIN)
+            v_cur: Dict[Hashable, float] = {n: inf for n in self.graph.nodes}
+            if self.goal_node in v_cur:
+                v_cur[self.goal_node] = 0.0
+            pq: List[Tuple[float, int, Hashable]] = []
+            tie = 0
+            if self.goal_node in v_cur:
+                heapq.heappush(pq, (0.0, tie, self.goal_node))
+
+            # Gelecek kovaya (b' > b) geçen eylemlerin başlangıç aday değerleri
+            if b < b_max:
+                for u, acts in fwd.items():
+                    if u == self.goal_node or not acts:
                         continue
-                    if nxt.key() not in seen:
-                        seen[nxt.key()] = nxt
-                        stack.append(nxt)
-        return list(seen.values())
+                    su = TinaztepeMDPState(u, t_b, mode)
+                    best_u = inf
+                    for a in acts:
+                        q = 0.0
+                        all_future = True
+                        for nxt, p, cost in self.get_transition_states_and_probs(su, a):
+                            nb = min(b_max, int(round(nxt.time_min / TIME_BUCKET_MIN)))
+                            if nb <= b and nxt.node != self.goal_node:
+                                all_future = False
+                                break
+                            vn = 0.0 if nxt.node == self.goal_node else self.values.get((nxt.node, nb, mode), inf)
+                            q += p * (cost + self.discount * vn)
+                        if all_future and q < best_u:
+                            best_u = q
+                    if best_u < v_cur[u]:
+                        v_cur[u] = best_u
+                        tie += 1
+                        heapq.heappush(pq, (best_u, tie, u))
+
+            # Kova içi Bellman güncellemesi (öncelikli tarama)
+            while pq:
+                d_val, _, v = heapq.heappop(pq)
+                if d_val > v_cur[v] + 1e-9:
+                    continue
+                for u, a in rev.get(v, ()):
+                    if u == self.goal_node:
+                        continue
+                    su = TinaztepeMDPState(u, t_b, mode)
+                    q = 0.0
+                    for nxt, p, cost in self.get_transition_states_and_probs(su, a):
+                        if nxt.node == self.goal_node:
+                            vn = 0.0
+                        else:
+                            nb = min(b_max, int(round(nxt.time_min / TIME_BUCKET_MIN)))
+                            vn = v_cur[nxt.node] if nb == b else self.values.get((nxt.node, nb, mode), inf)
+                        q += p * (cost + self.discount * vn)
+                    if q + 1e-9 < v_cur[u]:
+                        v_cur[u] = q
+                        tie += 1
+                        heapq.heappush(pq, (q, tie, u))
+
+            for n, val in v_cur.items():
+                self.values[(n, b, mode)] = val
+
+        return self.values
 
     def extract_policy(self, start: TinaztepeMDPState, max_steps: int = 100) -> List[TinaztepeAction]:
         """Value Iteration sonrası açgözlü politika ile beklenen rotayı çıkarır
         (her adımda en olası sonuç izlenir)."""
         path, s = [], start
+        visited = {start.node}
         for _ in range(max_steps):
             if self.is_end(s):
                 break
             _, a = self.compute_value(s)
-            if a is None:
+            if a is None or a.target in visited:
                 break
             path.append(a)
+            visited.add(a.target)
             s = max(self.get_transition_states_and_probs(s, a), key=lambda x: x[1])[0]
         return path
 

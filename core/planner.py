@@ -53,12 +53,16 @@ class RouteResult:
         return self.expected_min - self.free_flow_min
 
 
-def _delay_fns(day_type: str):
-    matrix = DelayMatrix(day_type="weekday" if day_type == "weekday" else "weekend")
+def _delay_fns(day_type: str, weather: str = "clear"):
+    matrix = DelayMatrix(
+        day_type="weekday" if day_type == "weekday" else "weekend",
+        weather=weather,
+    )
     return matrix.agent_functions()
 
 
-def plan_car(lat: float, lon: float, hour: float, day_type: str = "weekday") -> RouteResult:
+def plan_car(lat: float, lon: float, hour: float, day_type: str = "weekday",
+             weather: str = "clear") -> RouteResult:
     """Araba ile Tınaztepe'ye beklenen süre ve rota."""
     if "road" not in _cache:
         _cache["road"] = load_drive_graph(ROAD_PATH)
@@ -66,19 +70,19 @@ def plan_car(lat: float, lon: float, hour: float, day_type: str = "weekday") -> 
     goal = nearest_node(g, *TINAZTEPE)
     origin = nearest_node(g, lat, lon)
     base = free_flow_minutes(g, origin, goal)
-    sub = corridor_subgraph(g, origin, goal, slack=1.15 if base < 12 else 1.08, extra_min=1.0)
-    t_fn, d_fn = _delay_fns(day_type)
+    sub = corridor_subgraph(g, origin, goal, slack=1.18 if base < 14 else 1.12, extra_min=1.5)
+    t_fn, d_fn = _delay_fns(day_type, weather)
     agent = RoutingMDPAgent(sub, goal, traffic_fn=t_fn, delay_fn=d_fn)
-    agent.node_order = distance_to_goal(sub, goal)
     start = TinaztepeMDPState(origin, hour * 60, "car")
-    agent.value_iteration(start, max_iters=40, epsilon=1e-2, horizon_min=base * 2 + 10)
+    agent.value_iteration(start, horizon_min=max(45.0, base * 3.0))
     actions = agent.extract_policy(start, max_steps=3000)
     nodes = [origin] + [a.target for a in actions]
     coords = [(sub.nodes[n]["y"], sub.nodes[n]["x"]) for n in nodes]
     return RouteResult("car", hour, day_type, agent.compute_value(start)[0], base, coords, [])
 
 
-def plan_transit(lat: float, lon: float, hour: float, day_type: str = "weekday") -> RouteResult:
+def plan_transit(lat: float, lon: float, hour: float, day_type: str = "weekday",
+                 weather: str = "clear") -> RouteResult:
     """ESHOT/İZBAN ile Tınaztepe'ye beklenen süre ve rota (yürüme + aktarma dahil)."""
     gtfs_day = day_type if day_type in ("weekday", "saturday", "sunday") else "weekday"
     key = f"patterns_{gtfs_day}"
@@ -92,11 +96,10 @@ def plan_transit(lat: float, lon: float, hour: float, day_type: str = "weekday")
     except nx.NetworkXNoPath:
         raise ValueError("Bu saatte toplu taşıma ile Tınaztepe'ye bağlantı bulunamadı.")
     sub = corridor_subgraph(g, origin, goal, slack=1.1, extra_min=2.0)
-    t_fn, d_fn = _delay_fns(day_type)
+    t_fn, d_fn = _delay_fns(day_type, weather)
     agent = RoutingMDPAgent(sub, goal, traffic_fn=t_fn, delay_fn=d_fn)
-    agent.node_order = distance_to_goal(sub, goal)
     start = TinaztepeMDPState(origin, hour * 60, "transit")
-    agent.value_iteration(start, max_iters=40, epsilon=1e-2, horizon_min=base * 2 + 30)
+    agent.value_iteration(start, horizon_min=max(60.0, base * 2.0 + 30.0))
     actions = agent.extract_policy(start, max_steps=3000)
     nodes = [origin] + [a.target for a in actions]
     coords = [(sub.nodes[n]["lat"], sub.nodes[n]["lon"]) for n in nodes]
@@ -109,12 +112,12 @@ def plan_transit(lat: float, lon: float, hour: float, day_type: str = "weekday")
 
 
 def plan_route(lat: float, lon: float, hour: float, day_type: str = "weekday",
-               mode: str = "car") -> RouteResult:
+               mode: str = "car", weather: str = "clear") -> RouteResult:
     """Arayüzün çağıracağı genel fonksiyon (mode: 'car' veya 'transit')."""
     if mode == "car":
-        return plan_car(lat, lon, hour, day_type)
+        return plan_car(lat, lon, hour, day_type, weather)
     if mode == "transit":
-        return plan_transit(lat, lon, hour, day_type)
+        return plan_transit(lat, lon, hour, day_type, weather)
     raise ValueError("mode 'car' veya 'transit' olmalıdır.")
 
 

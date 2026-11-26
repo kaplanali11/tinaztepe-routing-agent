@@ -40,10 +40,19 @@ def load_drive_graph(path: str) -> nx.MultiDiGraph:
         speed = _to_float(d.get("speed_kph"), DEFAULT_SPEED_KPH)
         if speed <= 0:
             speed = DEFAULT_SPEED_KPH
-        wait = SIGNAL_WAIT_MIN if raw.nodes[v].get("highway") == "traffic_signals" else 0.0
+        hw = str(d.get("highway", ""))
+        v_node = raw.nodes[v]
+        if v_node.get("highway") == "traffic_signals":
+            wait = SIGNAL_WAIT_MIN
+        elif hw in ("primary", "primary_link", "secondary", "secondary_link", "trunk", "trunk_link", "tertiary") and _to_float(v_node.get("street_count"), 0) >= 3:
+            wait = 0.12  # şehir içi ana arter kavşak yavaşlaması
+        else:
+            wait = 0.0
+        mid_lat = 0.5 * (float(raw.nodes[u]["y"]) + float(v_node["y"]))
+        mid_lon = 0.5 * (float(raw.nodes[u]["x"]) + float(v_node["x"]))
         g.add_edge(
             u, v, k, mode="drive", length_km=length_km, speed_kph=speed,
-            signal_wait_min=wait, highway=d.get("highway", ""),
+            signal_wait_min=wait, highway=hw, mid_lat=mid_lat, mid_lon=mid_lon,
             free_min=length_km / speed * 60.0 + wait,
         )
     return g
