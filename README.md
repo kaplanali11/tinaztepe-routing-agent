@@ -16,30 +16,43 @@ core/
   planner.py          # Arayüz için tek giriş noktası: plan_route()       (K2)
   data_loader.py      # Buca grafı ve durak okuma                         (K1)
 scripts/
-  download_izmir_graph.py  # Tüm İzmir yol ağını indirir
+  download_izmir_graph.py  # Tüm İzmir sürüş yol ağını indirir (~76 MB)
+  download_gtfs.py         # ESHOT, İZBAN, Metro ve Tramvay GTFS verilerini indirir
 tests/test_core.py    # Birim testleri
 docs/mdp_teorik_rapor.md
 ```
 
-## Kurulum
+## Kurulum (Kişi 3 / Yeni Bilgisayar)
+
+Büyük veri dosyaları (`izmir_full_drive.graphml` ~76 MB, `stop_times.txt` ~86 MB) GitHub'a
+konulmaz (`.gitignore` içindedir); aşağıdaki 2 komutla birkaç dakikada otomatik indirilir:
 
 ```bash
 pip install -r requirements.txt
-python scripts/download_izmir_graph.py        # data/izmir_full_drive.graphml (~76 MB, birkaç dk)
+python scripts/download_izmir_graph.py   # Tüm İzmir yol ağı
+python scripts/download_gtfs.py          # ESHOT + İZBAN + Metro + Tramvay GTFS
 ```
 
-GTFS verisini `data/gtfs_izmir/eshot/` ve `data/gtfs_izmir/izban/` altına açın
-(büyük dosyalar GitHub'a eklenmez, `.gitignore` içindedir):
-
-- ESHOT: https://www.eshot.gov.tr/gtfs/bus-eshot-gtfs.zip
-- İZBAN: https://www.izban.com.tr/gtfs/rail-izban-gtfs.zip
-
-## Kullanım
+## Arayüz Entegrasyonu (Kişi 3 İçin)
 
 ```python
 from core.planner import plan_route
-r = plan_route(38.4189, 27.1287, hour=8, day_type="weekday", mode="car")   # veya "transit"
-print(r.expected_min, r.free_flow_min, r.coords, r.lines)
+
+r = plan_route(
+    lat=38.4189, lon=27.1287,
+    hour=8,                # 0-23
+    day_type="weekday",    # "weekday" | "saturday" | "sunday"
+    mode="transit",        # "car" | "transit"
+    weather="clear",       # "clear" | "rain" | "storm"
+)
+# r.expected_min          -> MDP beklenen varış süresi (dk)
+# r.baseline_expected_min -> Klasik Dijkstra rotasının o saatteki süresi (dk)
+# r.improvement_pct       -> İyileşme oranı (%)
+# r.coords                -> Haritada çizilecek MDP rotası [(lat, lon), ...]
+# r.baseline_coords       -> Karşılaştırma için Dijkstra rotası [(lat, lon), ...]
+# r.lines                 -> Binilen hatlar (örn. ["İZBAN ...", "ESHOT 304"])
+# r.steps                 -> Adım adım Türkçe yol tarifi listesi
+# r.to_dict()             -> JSON'a hazır sözlük çıktısı
 ```
 
 ```bash
