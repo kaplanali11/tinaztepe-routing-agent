@@ -30,8 +30,10 @@ import numpy as np
 import pandas as pd
 
 try:
+    from core.campus import in_closed_gate_zone
     from core.cost_functions import calculate_edge_cost
 except ImportError:  # pragma: no cover
+    from campus import in_closed_gate_zone
     from cost_functions import calculate_edge_cost
 
 WALK_KPH = 4.5
@@ -155,6 +157,8 @@ def build_transit_graph(bundle: dict, hour: int) -> nx.MultiDiGraph:
     onboard_at: Dict[tuple, list] = defaultdict(list)
     stop_info = bundle["stops"]
     lo, hi = hour * 60, (hour + 1) * 60
+    # Kapalı kapıdan (Buca Metrosu inşaatı nedeniyle Batı Kapısı) giren hatlar devre dışı
+    closed_stops = {k for k, v in stop_info.items() if in_closed_gate_zone(v[0], v[1])}
 
     for pi, p in enumerate(bundle["patterns"]):
         n = int(((p["deps"] >= lo) & (p["deps"] < hi)).sum())
@@ -162,6 +166,8 @@ def build_transit_graph(bundle: dict, hour: int) -> nx.MultiDiGraph:
             continue
         keys = [(p["src"], s) for s in p["stops"]]
         if any(k not in stop_info for k in keys):
+            continue
+        if any(k in closed_stops for k in keys):
             continue
         wait = min(30.0 / n, MAX_WAIT_MIN)
         delay_risk = SOURCE_DELAY_RISK.get(p["src"], 0.15)
@@ -217,15 +223,21 @@ def _nearest_stops(g: nx.MultiDiGraph, lat: float, lon: float, k: int, radius_m:
 
 
 def attach_point(g: nx.MultiDiGraph, lat: float, lon: float, goal: bool,
-                 k: int = 10, radius_m: float = 900.0):
-    """Başlangıç ('P','origin') veya hedef ('P','goal') noktasını duraklara bağlar."""
+                 k: int = 10, radius_m: float = 900.0, strict: bool = False,
+                 name: str = ""):
+    """Başlangıç ('P','origin') veya hedef ('P','goal') noktasını duraklara bağlar.
+
+    strict=True ise yarıçap genişletilmez: yalnızca radius_m içindeki duraklar bağlanır
+    (kampüs kapıları için; bir kapıya sadece gerçekten o kapıya hizmet eden duraklar bağlansın).
+    """
     node = ("P", "goal" if goal else "origin")
-    g.add_node(node, lat=lat, lon=lon, name="DEÜ Tınaztepe" if goal else "Başlangıç", kind="point")
+    g.add_node(node, lat=lat, lon=lon,
+               name=name or ("DEÜ Tınaztepe" if goal else "Başlangıç"), kind="point")
     r = radius_m
-    near = []
-    while not near and r <= 4000:
-        near = _nearest_stops(g, lat, lon, k, r)
+    near = _nearest_stops(g, lat, lon, k, r)
+    while not near and not strict and r <= 4000:
         r *= 2
+        near = _nearest_stops(g, lat, lon, k, r)
     if not near:
         raise ValueError("Yakında toplu taşıma durağı bulunamadı.")
     for s, dist in near:

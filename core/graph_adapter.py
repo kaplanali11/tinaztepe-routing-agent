@@ -14,20 +14,17 @@ from typing import Dict, Hashable, Tuple
 
 import networkx as nx
 
+try:
+    from core.campus import in_closed_gate_zone
+except ImportError:  # pragma: no cover
+    from campus import in_closed_gate_zone
+
 DEFAULT_SPEED_KPH = 30.0
 SIGNAL_WAIT_MIN = 0.5  # trafik ışığı olan düğümde ortalama bekleme (dk)
 
-# Buca Metrosu (M2) inşaatı nedeniyle araç trafiğine kapalı olan DEÜ Batı Kapısı geçişi
-CLOSED_GATES = (
-    (38.3718, 38.3734, 27.1968, 27.1992),  # DEÜ Tınaztepe Batı Kapısı (205/61 Sk. batı girişi)
-)
-
-
 def _is_closed_edge(mid_lat: float, mid_lon: float) -> bool:
-    for la0, la1, lo0, lo1 in CLOSED_GATES:
-        if la0 <= mid_lat <= la1 and lo0 <= mid_lon <= lo1:
-            return True
-    return False
+    """Kenar, Buca Metrosu inşaatı nedeniyle kapalı kapının (core/campus.py) bölgesinde mi?"""
+    return in_closed_gate_zone(mid_lat, mid_lon)
 
 
 def _to_float(value, default: float) -> float:

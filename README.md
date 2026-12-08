@@ -44,9 +44,10 @@ r = plan_route(
     day_type="weekday",    # "weekday" | "saturday" | "sunday"
     mode="transit",        # "car" | "transit"
     weather="clear",       # "clear" | "rain" | "storm"
-    gate="auto",           # "auto" (en hızlı açık kapı) | "dogu" (Hukuk) | "ust" (Mühendislik / 90'lı hatlar)
+    gate="auto",           # "auto" (en hızlı açık kapı) | "hukuk" | "ust"
 )
-# r.entry_gate            -> Seçilen aktif kampüs girişi (Batı Kapısı metro çalışması nedeniyle kapalı)
+# r.entry_gate            -> Seçilen aktif kampüs girişi (okunabilir ad)
+# r.gate_key              -> "hukuk" | "ust"
 # r.expected_min          -> MDP beklenen varış süresi (dk)
 # r.baseline_expected_min -> Klasik Dijkstra rotasının o saatteki süresi (dk)
 # r.improvement_pct       -> İyileşme oranı (%)

@@ -41,15 +41,16 @@ ROAD_CLASS_SCALE: Dict[str, float] = {
     "living_street": 0.85,
 }
 
-# İzmir bilinen yoğun saat ve güncel Buca Metrosu (M2) şantiye darboğaz bölgeleri:
-# (lat_min, lat_max, lon_min, lon_max, çarpan)
+# İzmir darboğaz bölgeleri: (lat_min, lat_max, lon_min, lon_max, çarpan)
+# DİKKAT: Çarpanlar ölçülmüş/canlı trafik verisi DEĞİL, bilinen yoğunluk örüntülerine dayalı
+# VARSAYIMLARDIR. Gerçek trafik verisi (örn. İBB trafik yoğunluk) bağlanınca kalibre edilmelidir.
 IZMIR_HOTSPOTS = (
-    (38.31, 38.36, 27.12, 27.17, 1.25),  # Gaziemir - Akçay Cd. / Sarnıç / Buca bağlantısı
+    (38.31, 38.36, 27.12, 27.17, 1.25),      # Gaziemir - Akçay Cd. / Sarnıç / Buca bağlantısı
     (38.380, 38.396, 27.145, 27.175, 1.30),  # Şirinyer - Dokuz Çeşmeler - Hasanağa (Buca Metro şantiyesi)
-    (38.368, 38.376, 27.185, 27.200, 1.28),  # Buca Koop - Doğuş Cd. / Batı Kapısı şantiye yönlendirmesi
-    (38.366, 38.371, 27.200, 27.216, 1.22),  # DEÜ Doğu & Üst Kapı çevresi (ders saatleri yoğunluğu)
-    (38.40, 38.43, 27.12, 27.16, 1.20),  # Konak - Yeşildere / Varyant
-    (38.44, 38.48, 27.13, 27.20, 1.20),  # Altınyol - Bayraklı / Bornova bağlantısı
+    (38.368, 38.376, 27.185, 27.200, 1.28),  # Doğuş Cd. / Hukuk kapısı çevresi (Batı Kapısı kapalı, trafik buraya kayar)
+    (38.366, 38.371, 27.200, 27.216, 1.22),  # Üst kapı (Kampüs Çıkış) çevresi, ders saatleri yoğunluğu
+    (38.40, 38.43, 27.12, 27.16, 1.20),      # Konak - Yeşildere / Varyant
+    (38.44, 38.48, 27.13, 27.20, 1.20),      # Altınyol - Bayraklı / Bornova bağlantısı
 )
 
 

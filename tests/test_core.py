@@ -92,12 +92,54 @@ class AdapterTests(unittest.TestCase):
         self.assertTrue(1.0 <= m.traffic_multiplier(480, {}) <= 2.5)
         self.assertLess(m.traffic_multiplier(180, {}), m.traffic_multiplier(480, {}))
 
-    def test_bati_gate_closed_and_active_gates(self):
+    def test_gates_and_closed_zone(self):
+        from core.campus import ACTIVE_GATES, CLOSED_GATES, in_closed_gate_zone, resolve_gates
         from core.graph_adapter import _is_closed_edge
-        from core.planner import TINAZTEPE_GATES
-        self.assertTrue(_is_closed_edge(38.3724, 27.1986))
-        self.assertFalse(_is_closed_edge(38.3676, 27.2017))
-        self.assertEqual(set(TINAZTEPE_GATES.keys()), {"dogu", "ust"})
+        # Aktif iki kapı ve kapalı Batı Kapısı (OSM + GTFS ile doğrulanmış konumlar)
+        self.assertEqual(set(ACTIVE_GATES), {"hukuk", "ust"})
+        self.assertEqual(set(CLOSED_GATES), {"bati"})
+        self.assertTrue(_is_closed_edge(38.37585, 27.19360))     # Batı Kapısı
+        self.assertFalse(_is_closed_edge(38.37262, 27.19635))    # Hukuk kapısı AÇIK
+        self.assertFalse(_is_closed_edge(38.36912, 27.21447))    # Üst kapı AÇIK
+        self.assertTrue(in_closed_gate_zone(38.376, 27.1938))    # 'Tınaztepe' durağı (hat 412)
+        self.assertEqual(resolve_gates("auto"), ["hukuk", "ust"])
+        self.assertEqual(resolve_gates("dogu"), ["hukuk"])       # eski takma ad
+        with self.assertRaises(ValueError):
+            resolve_gates("bati")
+
+
+class GtfsGateTests(unittest.TestCase):
+    """Gerçek ESHOT GTFS verisi varsa: hangi hat hangi kapıya giriyor tutarlı mı?"""
+
+    GTFS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                        "data", "gtfs_izmir", "eshot", "stop_times.txt")
+
+    @unittest.skipUnless(os.path.exists(GTFS), "GTFS verisi indirilmemiş (scripts/download_gtfs.py)")
+    def test_gate_line_attribution(self):
+        from core.campus import ACTIVE_GATES
+        from core.planner import GTFS_ROOT
+        from core.transit_graph import attach_point, build_transit_graph, load_patterns
+        g = build_transit_graph(load_patterns(GTFS_ROOT, "weekday"), 8)
+        lines = {}
+        for key, gate in ACTIVE_GATES.items():
+            gg = g.copy()
+            goal = attach_point(gg, gate.lat, gate.lon, goal=True, k=12,
+                                radius_m=gate.attach_radius_m, strict=True)
+            into = set()
+            for u, _, d in gg.in_edges(goal, data=True):
+                if gg.nodes[u].get("kind") == "onboard":
+                    into.add(str(gg.nodes[u].get("line")))
+            stops = {gg.nodes[u].get("name") for u, _ in gg.in_edges(goal)}
+            lines[key] = (into, stops)
+        ust_lines = " ".join(lines["ust"][0])
+        for ln in ("290", "390", "690"):
+            self.assertIn(ln, ust_lines)
+        self.assertNotIn("171", ust_lines)                       # 171 üstten girmez
+        self.assertTrue(lines["ust"][1] <= {"Kampüs Çıkış"})     # üst kapıya sadece 'Kampüs Çıkış'
+        hukuk_lines = " ".join(lines["hukuk"][0])
+        self.assertIn("171", hukuk_lines)
+        for ln in ("290", "390", "690", "412"):                  # 90'lılar üstten, 412 Batı (kapalı)
+            self.assertNotIn(ln, hukuk_lines.split())
 
 
 if __name__ == "__main__":
