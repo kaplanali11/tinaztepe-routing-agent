@@ -1,15 +1,13 @@
 """Tınaztepe rota planlayıcı: harita arayüzü (K3) için tek giriş noktası (K2).
 
-Kullanıcı haritadan herhangi bir (enlem, boylam) tıklayıp araç/toplu taşıma,
-gün, saat ve hava durumu seçtiğinde:
-    from core.planner import plan_route
-    sonuc = plan_route(lat, lon, hour=8, day_type="weekday", mode="transit", weather="clear")
+DEÜ Tınaztepe Kampüsü aktif giriş kapıları (Batı Kapısı Buca Metro inşaatı nedeniyle kapalıdır):
+    * "dogu" : Buca Doğu / Hukuk Fakültesi - Kuruçeşme Caddesi girişi (38.3676, 27.2017)
+    * "ust"  : Üst Giriş / Mühendislik - Tınaztepe Son Durak (90'lı hatlar: 290/390/690) (38.3690, 27.2110)
+    * "auto" : Her iki aktif kapıyı değerlendirip en hızlı/güvenilir kapıyı otomatik seçer (varsayılan).
 
-Dönen RouteResult:
-    * MDP beklenen süresi ve adım adım yol tarifi (`steps`)
-    * Klasik Dijkstra (belirsizliksiz) rotasının aynı saatteki gerçek beklenen süresi (`baseline_expected_min`)
-    * Haritada tam yol kıvrımlarıyla çizilecek koordinatlar (`coords`, `baseline_coords`)
-    * JSON serileştirme (`to_dict()`)
+Kullanım:
+    from core.planner import plan_route
+    sonuc = plan_route(lat, lon, hour=8, day_type="weekday", mode="transit", weather="clear", gate="auto")
 """
 from __future__ import annotations
 
@@ -24,19 +22,25 @@ try:
     from core.delay_model import DelayMatrix
     from core.graph_adapter import (corridor_subgraph, free_flow_minutes,
                                     load_drive_graph, nearest_node)
-    from core.mdp_agent import RoutingMDPAgent, TinaztepeMDPState
+    from core.mdp_agent import RoutingMDPAgent, TinaztepeAction, TinaztepeMDPState
     from core.transit_graph import attach_point, build_transit_graph, load_patterns
 except ImportError:  # pragma: no cover
     from delay_model import DelayMatrix
     from graph_adapter import (corridor_subgraph, free_flow_minutes,
                                load_drive_graph, nearest_node)
-    from mdp_agent import RoutingMDPAgent, TinaztepeMDPState
+    from mdp_agent import RoutingMDPAgent, TinaztepeAction, TinaztepeMDPState
     from transit_graph import attach_point, build_transit_graph, load_patterns
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ROAD_PATH = os.path.join(ROOT, "data", "izmir_full_drive.graphml")
 GTFS_ROOT = os.path.join(ROOT, "data", "gtfs_izmir")
-TINAZTEPE: Tuple[float, float] = (38.3712, 27.1963)  # (enlem, boylam)
+
+# Aktif kampüs girişleri (Batı Kapısı metro çalışması sebebiyle devre dışı bırakılmıştır)
+TINAZTEPE_GATES: Dict[str, Tuple[str, float, float]] = {
+    "dogu": ("Doğu Kapısı (Hukuk / Kuruçeşme)", 38.3676, 27.2017),
+    "ust": ("Üst Giriş (Mühendislik / 90'lı Hatlar)", 38.3690, 27.2110),
+}
+TINAZTEPE: Tuple[float, float] = (38.3690, 27.2110)  # Varsayılan referans: Üst/Mühendislik
 
 _cache: Dict[str, object] = {}
 _LINESTRING_RE = re.compile(r"(-?\d+\.\d+)\s+(-?\d+\.\d+)")
@@ -49,6 +53,7 @@ class RouteResult:
     hour: float
     day_type: str
     weather: str
+    entry_gate: str                # Seçilen aktif kampüs girişi
     expected_min: float            # MDP beklenen varış süresi (dk)
     free_flow_min: float           # Klasik Dijkstra'nın trafiksiz varsaydığı süre (dk)
     baseline_expected_min: float   # Klasik Dijkstra rotasının o saatteki gerçek beklenen süresi (dk)
@@ -104,7 +109,6 @@ def _evaluate_dijkstra_path(agent: RoutingMDPAgent, g: nx.MultiDiGraph,
         best_k, best_d = min(g[u][v].items(), key=lambda kv: kv[1].get("free_min", 1e9))
         s = TinaztepeMDPState(u, t, mode)
         a_type = agent._action_type_for(best_d)
-        from core.mdp_agent import TinaztepeAction
         outs = agent.get_transition_states_and_probs(s, TinaztepeAction(a_type, v, best_k))
         exp_c = sum(p * c for _, p, c in outs)
         total += exp_c
@@ -112,7 +116,8 @@ def _evaluate_dijkstra_path(agent: RoutingMDPAgent, g: nx.MultiDiGraph,
     return total
 
 
-def _summarize_transit_steps(g: nx.MultiDiGraph, nodes: list, actions: list) -> Tuple[List[str], List[str]]:
+def _summarize_transit_steps(g: nx.MultiDiGraph, nodes: list, actions: list,
+                             gate_label: str) -> Tuple[List[str], List[str]]:
     """Toplu taşıma rotası için okunabilir adım adım yol tarifi ve hat listesi üretir."""
     steps: List[str] = []
     lines: List[str] = []
@@ -158,20 +163,23 @@ def _summarize_transit_steps(g: nx.MultiDiGraph, nodes: list, actions: list) -> 
             steps.append(f"Araçtan in / aktarma ({g.nodes[v]['name']})")
             i += 1
         elif v[0] == "P":
-            steps.append(f"{ed['walk_min']:.0f} dk yürü → DEÜ Tınaztepe Kampüsü")
+            if ed["walk_min"] >= 0.5:
+                steps.append(f"{ed['walk_min']:.0f} dk yürü → {gate_label}")
+            else:
+                steps.append(f"Varış → {gate_label}")
             i += 1
         else:
             i += 1
     return steps, lines
 
 
-def plan_car(lat: float, lon: float, hour: float, day_type: str = "weekday",
-             weather: str = "clear") -> RouteResult:
-    """Araba ile Tınaztepe'ye beklenen süre, adım özeti ve kıvrımlı harita rotası."""
+def _plan_car_gate(lat: float, lon: float, hour: float, day_type: str,
+                   weather: str, gate_key: str) -> RouteResult:
+    gate_label, glat, glon = TINAZTEPE_GATES[gate_key]
     if "road" not in _cache:
-        _cache["road"] = load_drive_graph(ROAD_PATH)
+        _cache["road"] = load_drive_graph(ROAD_PATH, skip_closed=True)
     g = _cache["road"]
-    goal = nearest_node(g, *TINAZTEPE)
+    goal = nearest_node(g, glat, glon)
     origin = nearest_node(g, lat, lon)
     base = free_flow_minutes(g, origin, goal)
     dijk_nodes = nx.shortest_path(g, origin, goal, weight="free_min")
@@ -200,32 +208,33 @@ def plan_car(lat: float, lon: float, hour: float, day_type: str = "weekday",
     exp_min = agent.compute_value(start)[0]
     base_exp = _evaluate_dijkstra_path(agent, g, dijk_nodes, hour * 60, "car")
     steps = [
+        f"Hedef kapı: {gate_label} (Batı Kapısı metro çalışması nedeniyle kapalı)",
         f"Toplam mesafe: {dist_km:.1f} km ({len(actions)} yol segmenti)",
         f"Trafiksiz (serbest akış) süre: {base:.1f} dk",
-        f"Beklenen trafik & kavşak gecikmesi: +{max(0.0, exp_min - base):.1f} dk ({day_type}, {int(hour):02d}:00, {weather})",
+        f"Beklenen trafik & şantiye gecikmesi: +{max(0.0, exp_min - base):.1f} dk ({day_type}, {int(hour):02d}:00, {weather})",
         f"Klasik Dijkstra rotası bu saatte: {base_exp:.1f} dk | MDP önerisi: {exp_min:.1f} dk",
     ]
     return RouteResult(
-        "car", hour, day_type, weather, exp_min, base, base_exp,
+        "car", hour, day_type, weather, gate_label, exp_min, base, base_exp,
         round(dist_km, 2), coords, base_coords, [], steps,
     )
 
 
-def plan_transit(lat: float, lon: float, hour: float, day_type: str = "weekday",
-                 weather: str = "clear") -> RouteResult:
-    """ESHOT + İZBAN + Metro + Tramvay ile Tınaztepe'ye beklenen süre ve adım adım rota."""
+def _plan_transit_gate(lat: float, lon: float, hour: float, day_type: str,
+                       weather: str, gate_key: str) -> RouteResult:
+    gate_label, glat, glon = TINAZTEPE_GATES[gate_key]
     gtfs_day = day_type if day_type in ("weekday", "saturday", "sunday") else "weekday"
     key = f"patterns_{gtfs_day}"
     if key not in _cache:
         _cache[key] = load_patterns(GTFS_ROOT, gtfs_day)
     g = build_transit_graph(_cache[key], int(hour))
     origin = attach_point(g, lat, lon, goal=False)
-    goal = attach_point(g, *TINAZTEPE, goal=True)
+    goal = attach_point(g, glat, glon, goal=True)
     try:
         base = nx.shortest_path_length(g, origin, goal, weight="free_min")
         dijk_nodes = nx.shortest_path(g, origin, goal, weight="free_min")
     except nx.NetworkXNoPath:
-        raise ValueError("Bu saatte toplu taşıma ile Tınaztepe'ye bağlantı bulunamadı.")
+        raise ValueError(f"Bu saatte {gate_label} için toplu taşıma bağlantısı bulunamadı.")
 
     sub = corridor_subgraph(g, origin, goal, slack=1.15, extra_min=3.0)
     t_fn, d_fn = _delay_fns(day_type, weather)
@@ -237,22 +246,50 @@ def plan_transit(lat: float, lon: float, hour: float, day_type: str = "weekday",
     nodes = [origin] + [a.target for a in actions]
     coords = [(sub.nodes[n]["lat"], sub.nodes[n]["lon"]) for n in nodes]
     base_coords = [(g.nodes[n]["lat"], g.nodes[n]["lon"]) for n in dijk_nodes]
-    steps, lines = _summarize_transit_steps(sub, nodes, actions)
+    steps, lines = _summarize_transit_steps(sub, nodes, actions, gate_label)
     exp_min = agent.compute_value(start)[0]
     base_exp = _evaluate_dijkstra_path(agent, g, dijk_nodes, hour * 60, "transit")
     return RouteResult(
-        "transit", hour, day_type, weather, exp_min, base, base_exp,
+        "transit", hour, day_type, weather, gate_label, exp_min, base, base_exp,
         0.0, coords, base_coords, lines, steps,
     )
 
 
+def plan_car(lat: float, lon: float, hour: float, day_type: str = "weekday",
+             weather: str = "clear", gate: str = "auto") -> RouteResult:
+    """Araba ile açık kampüs girişlerinden en hızlısına (veya seçilen kapıya) rota."""
+    gates = list(TINAZTEPE_GATES.keys()) if gate == "auto" else [gate]
+    if any(k not in TINAZTEPE_GATES for k in gates):
+        raise ValueError(f"Geçersiz kapı: {gate}. Seçenekler: 'auto', 'dogu', 'ust'.")
+    results = [_plan_car_gate(lat, lon, hour, day_type, weather, k) for k in gates]
+    return min(results, key=lambda r: r.expected_min)
+
+
+def plan_transit(lat: float, lon: float, hour: float, day_type: str = "weekday",
+                 weather: str = "clear", gate: str = "auto") -> RouteResult:
+    """ESHOT + İZBAN + Metro + Tramvay ile açık kapılardan en hızlısına rota."""
+    gates = list(TINAZTEPE_GATES.keys()) if gate == "auto" else [gate]
+    if any(k not in TINAZTEPE_GATES for k in gates):
+        raise ValueError(f"Geçersiz kapı: {gate}. Seçenekler: 'auto', 'dogu', 'ust'.")
+    results: List[RouteResult] = []
+    last_err = None
+    for k in gates:
+        try:
+            results.append(_plan_transit_gate(lat, lon, hour, day_type, weather, k))
+        except ValueError as e:
+            last_err = e
+    if not results:
+        raise last_err or ValueError("Toplu taşıma bağlantısı bulunamadı.")
+    return min(results, key=lambda r: r.expected_min)
+
+
 def plan_route(lat: float, lon: float, hour: float, day_type: str = "weekday",
-               mode: str = "car", weather: str = "clear") -> RouteResult:
-    """Arayüzün çağıracağı genel fonksiyon (mode: 'car' veya 'transit')."""
+               mode: str = "car", weather: str = "clear", gate: str = "auto") -> RouteResult:
+    """Arayüzün çağıracağı genel fonksiyon (mode: 'car'|'transit', gate: 'auto'|'dogu'|'ust')."""
     if mode == "car":
-        return plan_car(lat, lon, hour, day_type, weather)
+        return plan_car(lat, lon, hour, day_type, weather, gate)
     if mode == "transit":
-        return plan_transit(lat, lon, hour, day_type, weather)
+        return plan_transit(lat, lon, hour, day_type, weather, gate)
     raise ValueError("mode 'car' veya 'transit' olmalıdır.")
 
 
@@ -264,9 +301,9 @@ if __name__ == "__main__":
         for mode in ("car", "transit"):
             t = time.time()
             try:
-                r = plan_route(la, lo, 8, "weekday", mode)
+                r = plan_route(la, lo, 8, "weekday", mode, "clear", "auto")
                 extra = f" | hatlar: {', '.join(r.lines)}" if r.lines else f" | {r.distance_km} km"
-                print(f"{name:10s} {mode:7s} 08:00 MDP={r.expected_min:5.1f} dk | "
+                print(f"{name:10s} {mode:7s} 08:00 [{r.entry_gate}] MDP={r.expected_min:5.1f} dk | "
                       f"Dijkstra={r.baseline_expected_min:5.1f} dk ({time.time()-t:4.1f}s){extra}",
                       flush=True)
                 if mode == "transit":

@@ -92,6 +92,13 @@ class AdapterTests(unittest.TestCase):
         self.assertTrue(1.0 <= m.traffic_multiplier(480, {}) <= 2.5)
         self.assertLess(m.traffic_multiplier(180, {}), m.traffic_multiplier(480, {}))
 
+    def test_bati_gate_closed_and_active_gates(self):
+        from core.graph_adapter import _is_closed_edge
+        from core.planner import TINAZTEPE_GATES
+        self.assertTrue(_is_closed_edge(38.3724, 27.1986))
+        self.assertFalse(_is_closed_edge(38.3676, 27.2017))
+        self.assertEqual(set(TINAZTEPE_GATES.keys()), {"dogu", "ust"})
+
 
 if __name__ == "__main__":
     unittest.main()

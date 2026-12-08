@@ -17,6 +17,18 @@ import networkx as nx
 DEFAULT_SPEED_KPH = 30.0
 SIGNAL_WAIT_MIN = 0.5  # trafik ışığı olan düğümde ortalama bekleme (dk)
 
+# Buca Metrosu (M2) inşaatı nedeniyle araç trafiğine kapalı olan DEÜ Batı Kapısı geçişi
+CLOSED_GATES = (
+    (38.3718, 38.3734, 27.1968, 27.1992),  # DEÜ Tınaztepe Batı Kapısı (205/61 Sk. batı girişi)
+)
+
+
+def _is_closed_edge(mid_lat: float, mid_lon: float) -> bool:
+    for la0, la1, lo0, lo1 in CLOSED_GATES:
+        if la0 <= mid_lat <= la1 and lo0 <= mid_lon <= lo1:
+            return True
+    return False
+
 
 def _to_float(value, default: float) -> float:
     try:
@@ -25,11 +37,12 @@ def _to_float(value, default: float) -> float:
         return default
 
 
-def load_drive_graph(path: str) -> nx.MultiDiGraph:
+def load_drive_graph(path: str, skip_closed: bool = True) -> nx.MultiDiGraph:
     """GraphML dosyasını okuyup ajan sözleşmesine uygun sayısal graf döndürür.
 
     Her kenara: mode='drive', length_km, speed_kph, signal_wait_min ve
     free_min (serbest akış süresi, dk) eklenir. Düğümlere float x (boylam), y (enlem).
+    skip_closed=True iken metro çalışması nedeniyle kapalı olan Batı Kapısı kenarları atlanır.
     """
     raw = nx.read_graphml(path)
     g = nx.MultiDiGraph()
@@ -42,14 +55,16 @@ def load_drive_graph(path: str) -> nx.MultiDiGraph:
             speed = DEFAULT_SPEED_KPH
         hw = str(d.get("highway", ""))
         v_node = raw.nodes[v]
+        mid_lat = 0.5 * (float(raw.nodes[u]["y"]) + float(v_node["y"]))
+        mid_lon = 0.5 * (float(raw.nodes[u]["x"]) + float(v_node["x"]))
+        if skip_closed and _is_closed_edge(mid_lat, mid_lon):
+            continue
         if v_node.get("highway") == "traffic_signals":
             wait = SIGNAL_WAIT_MIN
         elif hw in ("primary", "primary_link", "secondary", "secondary_link", "trunk", "trunk_link", "tertiary") and _to_float(v_node.get("street_count"), 0) >= 3:
             wait = 0.12  # şehir içi ana arter kavşak yavaşlaması
         else:
             wait = 0.0
-        mid_lat = 0.5 * (float(raw.nodes[u]["y"]) + float(v_node["y"]))
-        mid_lon = 0.5 * (float(raw.nodes[u]["x"]) + float(v_node["x"]))
         g.add_edge(
             u, v, k, mode="drive", length_km=length_km, speed_kph=speed,
             signal_wait_min=wait, highway=hw, mid_lat=mid_lat, mid_lon=mid_lon,
