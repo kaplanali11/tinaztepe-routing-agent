@@ -1,0 +1,429 @@
+{
+  "source": "İzmir Büyükşehir Belediyesi İZUM Resmi Açık Veri Setleri (acikveri.bizizmir.com)",
+  "records_analyzed": {
+    "hiz_sure": 19003,
+    "arac_sayim": 28484,
+    "kaza_ariza": 25480,
+    "total": 72967
+  },
+  "date_range": {
+    "hiz_sure_max": "2026-11-27",
+    "arac_sayim_max": "2026-11-20",
+    "kaza_ariza_max": "2026-11-29"
+  },
+  "empirical_summary": {
+    "measured_artery_peak_multiplier": 1.85,
+    "weekend_to_weekday_volume_ratio": 0.347,
+    "median_incident_clearance_min": 18.0
+  },
+  "corridors": {
+    "Gaziemir Kavşağı -> Zafer Payzın": {
+      "samples": 3168,
+      "free_kph_p95": 48.7,
+      "median_kph": 32.0,
+      "heavy_kph_p20": 27.0,
+      "measured_peak_multiplier": 1.521,
+      "measured_heavy_multiplier": 1.802
+    },
+    "Konak Pier -> Marina Kavşağı": {
+      "samples": 1582,
+      "free_kph_p95": 39.0,
+      "median_kph": 30.0,
+      "heavy_kph_p20": 22.9,
+      "measured_peak_multiplier": 1.3,
+      "measured_heavy_multiplier": 1.7
+    },
+    "Liman C -> Nilüfer Kavşağı": {
+      "samples": 1582,
+      "free_kph_p95": 43.0,
+      "median_kph": 37.0,
+      "heavy_kph_p20": 34.0,
+      "measured_peak_multiplier": 1.162,
+      "measured_heavy_multiplier": 1.265
+    },
+    "Marina Kavşağı -> Konak Pier": {
+      "samples": 3169,
+      "free_kph_p95": 43.3,
+      "median_kph": 32.5,
+      "heavy_kph_p20": 22.9,
+      "measured_peak_multiplier": 1.333,
+      "measured_heavy_multiplier": 1.889
+    },
+    "Nilüfer Kavşağı -> Liman C": {
+      "samples": 3170,
+      "free_kph_p95": 46.9,
+      "median_kph": 34.4,
+      "heavy_kph_p20": 28.7,
+      "measured_peak_multiplier": 1.364,
+      "measured_heavy_multiplier": 1.636
+    },
+    "Zafer Payzın -> Gaziemir Kavşağı": {
+      "samples": 1582,
+      "free_kph_p95": 34.0,
+      "median_kph": 25.8,
+      "heavy_kph_p20": 23.0,
+      "measured_peak_multiplier": 1.32,
+      "measured_heavy_multiplier": 1.478
+    },
+    "Zafer Payzın -> Çiğli Kavşağı": {
+      "samples": 1582,
+      "free_kph_p95": 39.4,
+      "median_kph": 29.0,
+      "heavy_kph_p20": 25.0,
+      "measured_peak_multiplier": 1.358,
+      "measured_heavy_multiplier": 1.575
+    },
+    "Çiğli Kavşağı -> Zafer Payzın": {
+      "samples": 3168,
+      "free_kph_p95": 52.5,
+      "median_kph": 28.6,
+      "heavy_kph_p20": 17.5,
+      "measured_peak_multiplier": 1.833,
+      "measured_heavy_multiplier": 2.5
+    }
+  },
+  "hourly_traffic": {
+    "weekday": {
+      "0": 1.042,
+      "1": 1.031,
+      "2": 1.014,
+      "3": 1.007,
+      "4": 1.0,
+      "5": 1.002,
+      "6": 1.051,
+      "7": 1.792,
+      "8": 2.012,
+      "9": 1.792,
+      "10": 1.435,
+      "11": 1.369,
+      "12": 1.391,
+      "13": 1.385,
+      "14": 1.54,
+      "15": 1.698,
+      "16": 1.964,
+      "17": 2.1,
+      "18": 1.999,
+      "19": 1.658,
+      "20": 1.309,
+      "21": 1.148,
+      "22": 1.083,
+      "23": 1.068
+    },
+    "weekend": {
+      "0": 1.063,
+      "1": 1.047,
+      "2": 1.018,
+      "3": 1.02,
+      "4": 1.012,
+      "5": 1.01,
+      "6": 1.027,
+      "7": 1.054,
+      "8": 1.069,
+      "9": 1.113,
+      "10": 1.165,
+      "11": 1.168,
+      "12": 1.275,
+      "13": 1.388,
+      "14": 1.411,
+      "15": 1.473,
+      "16": 1.45,
+      "17": 1.419,
+      "18": 1.298,
+      "19": 1.263,
+      "20": 1.226,
+      "21": 1.133,
+      "22": 1.105,
+      "23": 1.087
+    }
+  },
+  "hourly_transit_delay_prob": {
+    "weekday": {
+      "0": 0.069,
+      "1": 0.067,
+      "2": 0.063,
+      "3": 0.061,
+      "4": 0.06,
+      "5": 0.06,
+      "6": 0.071,
+      "7": 0.233,
+      "8": 0.281,
+      "9": 0.233,
+      "10": 0.155,
+      "11": 0.141,
+      "12": 0.145,
+      "13": 0.144,
+      "14": 0.178,
+      "15": 0.212,
+      "16": 0.27,
+      "17": 0.3,
+      "18": 0.278,
+      "19": 0.204,
+      "20": 0.127,
+      "21": 0.092,
+      "22": 0.078,
+      "23": 0.075
+    },
+    "weekend": {
+      "0": 0.061,
+      "1": 0.058,
+      "2": 0.053,
+      "3": 0.054,
+      "4": 0.052,
+      "5": 0.052,
+      "6": 0.055,
+      "7": 0.06,
+      "8": 0.062,
+      "9": 0.07,
+      "10": 0.08,
+      "11": 0.08,
+      "12": 0.1,
+      "13": 0.12,
+      "14": 0.124,
+      "15": 0.135,
+      "16": 0.131,
+      "17": 0.125,
+      "18": 0.104,
+      "19": 0.097,
+      "20": 0.091,
+      "21": 0.074,
+      "22": 0.069,
+      "23": 0.066
+    }
+  },
+  "artery_risk": {
+    "yesildere": {
+      "cadde": "Yeşildere Caddesi",
+      "incidents": 3928,
+      "traffic_scale": 1.3,
+      "extra_heavy_prob": 0.18
+    },
+    "anadolu": {
+      "cadde": "Anadolu Caddesi",
+      "incidents": 3361,
+      "traffic_scale": 1.295,
+      "extra_heavy_prob": 0.177
+    },
+    "murselpasa": {
+      "cadde": "Mürselpaşa Bulvarı",
+      "incidents": 3288,
+      "traffic_scale": 1.294,
+      "extra_heavy_prob": 0.177
+    },
+    "akcay": {
+      "cadde": "Akçay Caddesi",
+      "incidents": 3264,
+      "traffic_scale": 1.294,
+      "extra_heavy_prob": 0.176
+    },
+    "mustafakemalsahil": {
+      "cadde": "Mustafa Kemal Sahil Bulvarı",
+      "incidents": 2420,
+      "traffic_scale": 1.284,
+      "extra_heavy_prob": 0.171
+    },
+    "ankara": {
+      "cadde": "Ankara Caddesi",
+      "incidents": 2041,
+      "traffic_scale": 1.279,
+      "extra_heavy_prob": 0.167
+    },
+    "altinyol": {
+      "cadde": "Altınyol Caddesi",
+      "incidents": 1741,
+      "traffic_scale": 1.273,
+      "extra_heavy_prob": 0.164
+    },
+    "yesillik": {
+      "cadde": "Yeşillik Caddesi",
+      "incidents": 1509,
+      "traffic_scale": 1.269,
+      "extra_heavy_prob": 0.162
+    },
+    "sehitler": {
+      "cadde": "Şehitler Caddesi",
+      "incidents": 528,
+      "traffic_scale": 1.235,
+      "extra_heavy_prob": 0.141
+    },
+    "konaktuneli": {
+      "cadde": "Konak Tüneli",
+      "incidents": 428,
+      "traffic_scale": 1.228,
+      "extra_heavy_prob": 0.137
+    },
+    "gaziler": {
+      "cadde": "Gaziler Caddesi",
+      "incidents": 316,
+      "traffic_scale": 1.218,
+      "extra_heavy_prob": 0.131
+    },
+    "halideedipadivar": {
+      "cadde": "Halide Edip Adıvar Caddesi",
+      "incidents": 277,
+      "traffic_scale": 1.214,
+      "extra_heavy_prob": 0.129
+    },
+    "cahardudayev": {
+      "cadde": "Caher Dudayev Bulvarı",
+      "incidents": 225,
+      "traffic_scale": 1.207,
+      "extra_heavy_prob": 0.125
+    },
+    "esrefpasa": {
+      "cadde": "Eşrefpaşa Caddesi",
+      "incidents": 179,
+      "traffic_scale": 1.199,
+      "extra_heavy_prob": 0.12
+    },
+    "inonu": {
+      "cadde": "İnönü Caddesi",
+      "incidents": 129,
+      "traffic_scale": 1.189,
+      "extra_heavy_prob": 0.114
+    },
+    "mithatpasa": {
+      "cadde": "Mithatpaşa Caddesi",
+      "incidents": 120,
+      "traffic_scale": 1.186,
+      "extra_heavy_prob": 0.113
+    },
+    "halilrifatpasa": {
+      "cadde": "Halil Rıfat Paşa Caddesi",
+      "incidents": 94,
+      "traffic_scale": 1.179,
+      "extra_heavy_prob": 0.108
+    },
+    "universite": {
+      "cadde": "Üniversite Caddesi",
+      "incidents": 94,
+      "traffic_scale": 1.179,
+      "extra_heavy_prob": 0.108
+    },
+    "cumhuriyet": {
+      "cadde": "Cumhuriyet Bulvarı",
+      "incidents": 81,
+      "traffic_scale": 1.174,
+      "extra_heavy_prob": 0.105
+    },
+    "liman": {
+      "cadde": "Liman Caddesi",
+      "incidents": 80,
+      "traffic_scale": 1.173,
+      "extra_heavy_prob": 0.105
+    },
+    "sairesref": {
+      "cadde": "Şair Eşref Bulvarı",
+      "incidents": 76,
+      "traffic_scale": 1.172,
+      "extra_heavy_prob": 0.104
+    },
+    "fevzipasa": {
+      "cadde": "Fevzipaşa Bulvarı",
+      "incidents": 64,
+      "traffic_scale": 1.166,
+      "extra_heavy_prob": 0.101
+    },
+    "kemalpasa": {
+      "cadde": "Kemalpaşa Caddesi",
+      "incidents": 64,
+      "traffic_scale": 1.166,
+      "extra_heavy_prob": 0.101
+    },
+    "homeros": {
+      "cadde": "Homeros Bulvarı",
+      "incidents": 59,
+      "traffic_scale": 1.164,
+      "extra_heavy_prob": 0.099
+    },
+    "menderes": {
+      "cadde": "Menderes Caddesi",
+      "incidents": 59,
+      "traffic_scale": 1.164,
+      "extra_heavy_prob": 0.099
+    },
+    "gazi": {
+      "cadde": "Gazi Bulvarı",
+      "incidents": 58,
+      "traffic_scale": 1.163,
+      "extra_heavy_prob": 0.099
+    },
+    "girne": {
+      "cadde": "Girne Bulvarı",
+      "incidents": 58,
+      "traffic_scale": 1.163,
+      "extra_heavy_prob": 0.099
+    },
+    "ataturk": {
+      "cadde": "Atatürk Caddesi",
+      "incidents": 54,
+      "traffic_scale": 1.161,
+      "extra_heavy_prob": 0.097
+    },
+    "mehmetakif": {
+      "cadde": "Mehmet Akif Caddesi",
+      "incidents": 50,
+      "traffic_scale": 1.158,
+      "extra_heavy_prob": 0.096
+    },
+    "cemalgursel": {
+      "cadde": "Cemal Gürsel Caddesi",
+      "incidents": 49,
+      "traffic_scale": 1.158,
+      "extra_heavy_prob": 0.096
+    },
+    "kamiltunca": {
+      "cadde": "Kamil Tunca Bulvarı",
+      "incidents": 40,
+      "traffic_scale": 1.151,
+      "extra_heavy_prob": 0.092
+    },
+    "yali": {
+      "cadde": "Yalı Bulvarı",
+      "incidents": 39,
+      "traffic_scale": 1.15,
+      "extra_heavy_prob": 0.091
+    },
+    "nursultannazarbayev": {
+      "cadde": "Nursultan Nazarbayev Caddesi",
+      "incidents": 37,
+      "traffic_scale": 1.149,
+      "extra_heavy_prob": 0.09
+    },
+    "manas": {
+      "cadde": "Manas Bulvarı",
+      "incidents": 34,
+      "traffic_scale": 1.146,
+      "extra_heavy_prob": 0.089
+    },
+    "dogus": {
+      "cadde": "Doğuş Caddesi",
+      "incidents": 32,
+      "traffic_scale": 1.144,
+      "extra_heavy_prob": 0.088
+    },
+    "istanbul": {
+      "cadde": "İstanbul Caddesi",
+      "incidents": 31,
+      "traffic_scale": 1.143,
+      "extra_heavy_prob": 0.087
+    },
+    "sarnicyolu": {
+      "cadde": "Sarnıç Yolu",
+      "incidents": 28,
+      "traffic_scale": 1.14,
+      "extra_heavy_prob": 0.085
+    },
+    "hasanaliyucel": {
+      "cadde": "Hasan Ali Yücel Bulvarı",
+      "incidents": 26,
+      "traffic_scale": 1.138,
+      "extra_heavy_prob": 0.084
+    },
+    "haydaraliyev": {
+      "cadde": "Haydar Aliyev Bulvarı",
+      "incidents": 25,
+      "traffic_scale": 1.136,
+      "extra_heavy_prob": 0.083
+    }
+  }
+}

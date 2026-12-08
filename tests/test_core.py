@@ -92,6 +92,28 @@ class AdapterTests(unittest.TestCase):
         self.assertTrue(1.0 <= m.traffic_multiplier(480, {}) <= 2.5)
         self.assertLess(m.traffic_multiplier(180, {}), m.traffic_multiplier(480, {}))
 
+    def test_izum_artery_and_live_overlay(self):
+        from core.graph_adapter import normalize_road_key
+        from core.live_traffic import TrafficOverlay
+        m = DelayMatrix(day_type="weekday")
+        # Yeşildere Caddesi (3928 İZUM kaza kaydı) ara sokağa göre daha yüksek çarpan ve ağır trafik riski almalı
+        yesildere = {"highway": "primary", "name": "Yeşildere Caddesi",
+                     "road_key": normalize_road_key("Yeşildere Caddesi")}
+        quiet = {"highway": "residential", "name": "1234. Sokak", "road_key": "1234"}
+        m_yes = m.traffic_multiplier(8 * 60, yesildere)
+        m_qui = m.traffic_multiplier(8 * 60, quiet)
+        self.assertGreater(m_yes, m_qui)
+        self.assertGreater(
+            m.heavy_traffic_probability(8 * 60, yesildere, m_yes),
+            m.heavy_traffic_probability(8 * 60, quiet, m_qui),
+        )
+        # Canlı TrafficOverlay mekansal eşleşme önceliği
+        ov = TrafficOverlay([(38.3965, 27.1445, 2.35, 0.78)], provider="TestLive")
+        m_live = DelayMatrix(day_type="weekday", live_overlay=ov)
+        edge_near = {"mid_lat": 38.3966, "mid_lon": 27.1446, "highway": "residential"}
+        self.assertAlmostEqual(m_live.traffic_multiplier(3 * 60, edge_near), 2.35, places=2)
+        self.assertAlmostEqual(m_live.heavy_traffic_probability(3 * 60, edge_near, 2.35), 0.78, places=2)
+
     def test_gates_and_closed_zone(self):
         from core.campus import ACTIVE_GATES, CLOSED_GATES, in_closed_gate_zone, resolve_gates
         from core.graph_adapter import _is_closed_edge

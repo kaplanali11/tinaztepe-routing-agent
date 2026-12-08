@@ -107,6 +107,7 @@ class RoutingMDPAgent:
         delay_fn: DelayFn = default_delay_probability,
         discount: float = 1.0,
         transit_delay_factor: float = 2.5,
+        heavy_prob_fn: Optional[Callable[[float, dict, float], float]] = None,
     ) -> None:
         self.graph = graph
         self.goal_node = goal_node
@@ -114,6 +115,7 @@ class RoutingMDPAgent:
         self.delay_fn = delay_fn
         self.discount = discount
         self.transit_delay_factor = transit_delay_factor
+        self.heavy_prob_fn = heavy_prob_fn
         self.values: Dict[Tuple, float] = {}
         # İsteğe bağlı: düğüm -> hedefe serbest akış süresi (uyumluluk için korunur)
         self.node_order: Optional[Dict[Hashable, float]] = None
@@ -179,7 +181,10 @@ class RoutingMDPAgent:
             m = self.traffic_fn(t, edge)
             light = max(MIN_TRAFFIC_MULT, m * 0.85)
             heavy = min(MAX_TRAFFIC_MULT, m * 1.4)
-            p_heavy = min(0.8, max(0.05, (m - 1.0) / 1.5))
+            if self.heavy_prob_fn is not None:
+                p_heavy = min(0.88, max(0.05, self.heavy_prob_fn(t, edge, m)))
+            else:
+                p_heavy = min(0.8, max(0.05, (m - 1.0) / 1.5))
             outcomes = [
                 (1 - p_heavy, calculate_edge_cost(edge, traffic_multiplier=light)),
                 (p_heavy, calculate_edge_cost(edge, traffic_multiplier=heavy)),

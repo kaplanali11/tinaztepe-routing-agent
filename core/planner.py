@@ -65,6 +65,7 @@ class RouteResult:
     baseline_coords: List[Tuple[float, float]] = field(default_factory=list)  # Dijkstra rotası (lat, lon)
     lines: List[str] = field(default_factory=list)                            # binilen hatlar
     steps: List[str] = field(default_factory=list)                            # adım adım özet
+    traffic_source: str = ""                                                  # aktif trafik veri kaynağı
 
     @property
     def delay_min(self) -> float:
@@ -85,12 +86,14 @@ class RouteResult:
         return d
 
 
-def _delay_fns(day_type: str, weather: str = "clear"):
-    matrix = DelayMatrix(
+def _delay_fns(day_type: str, hour: float, weather: str = "clear"):
+    matrix = DelayMatrix.for_query(
         day_type="weekday" if day_type == "weekday" else "weekend",
+        hour=hour,
         weather=weather,
     )
-    return matrix.agent_functions()
+    t_fn, d_fn, h_fn = matrix.agent_functions_full()
+    return t_fn, d_fn, h_fn, matrix.source_label
 
 
 def _edge_coords_car(g: nx.MultiDiGraph, u, v, k: int) -> List[Tuple[float, float]]:
@@ -188,8 +191,8 @@ def _plan_car_gate(lat: float, lon: float, hour: float, day_type: str,
     dijk_nodes = nx.shortest_path(g, origin, goal, weight="free_min")
 
     sub = corridor_subgraph(g, origin, goal, slack=1.20 if base < 14 else 1.12, extra_min=1.5)
-    t_fn, d_fn = _delay_fns(day_type, weather)
-    agent = RoutingMDPAgent(sub, goal, traffic_fn=t_fn, delay_fn=d_fn)
+    t_fn, d_fn, h_fn, src_label = _delay_fns(day_type, hour, weather)
+    agent = RoutingMDPAgent(sub, goal, traffic_fn=t_fn, delay_fn=d_fn, heavy_prob_fn=h_fn)
     start = TinaztepeMDPState(origin, hour * 60, "car")
     agent.value_iteration(start, horizon_min=max(45.0, base * 3.0))
     actions = agent.extract_policy(start, max_steps=3000)
@@ -211,6 +214,7 @@ def _plan_car_gate(lat: float, lon: float, hour: float, day_type: str,
     exp_min = agent.compute_value(start)[0]
     base_exp = _evaluate_dijkstra_path(agent, g, dijk_nodes, hour * 60, "car")
     steps = [
+        f"Trafik veri kaynağı: {src_label}",
         f"Hedef kapı: {gate.label} (Batı Kapısı metro çalışması nedeniyle kapalı)",
         f"Toplam mesafe: {dist_km:.1f} km ({len(actions)} yol segmenti)",
         f"Trafiksiz (serbest akış) süre: {base:.1f} dk",
@@ -222,7 +226,7 @@ def _plan_car_gate(lat: float, lon: float, hour: float, day_type: str,
         entry_gate=gate.label, gate_key=gate_key,
         expected_min=exp_min, free_flow_min=base, baseline_expected_min=base_exp,
         distance_km=round(dist_km, 2), coords=coords, baseline_coords=base_coords,
-        lines=[], steps=steps,
+        lines=[], steps=steps, traffic_source=src_label,
     )
 
 
@@ -245,8 +249,8 @@ def _plan_transit_gate(lat: float, lon: float, hour: float, day_type: str,
         raise ValueError(f"Bu saatte {gate.label} için toplu taşıma bağlantısı bulunamadı.")
 
     sub = corridor_subgraph(g, origin, goal, slack=1.15, extra_min=3.0)
-    t_fn, d_fn = _delay_fns(day_type, weather)
-    agent = RoutingMDPAgent(sub, goal, traffic_fn=t_fn, delay_fn=d_fn)
+    t_fn, d_fn, h_fn, src_label = _delay_fns(day_type, hour, weather)
+    agent = RoutingMDPAgent(sub, goal, traffic_fn=t_fn, delay_fn=d_fn, heavy_prob_fn=h_fn)
     start = TinaztepeMDPState(origin, hour * 60, "transit")
     agent.value_iteration(start, horizon_min=max(60.0, base * 2.0 + 30.0))
     actions = agent.extract_policy(start, max_steps=3000)
@@ -262,7 +266,7 @@ def _plan_transit_gate(lat: float, lon: float, hour: float, day_type: str,
         entry_gate=gate.label, gate_key=gate_key,
         expected_min=exp_min, free_flow_min=base, baseline_expected_min=base_exp,
         distance_km=0.0, coords=coords, baseline_coords=base_coords,
-        lines=lines, steps=steps,
+        lines=lines, steps=steps, traffic_source=src_label,
     )
 
 

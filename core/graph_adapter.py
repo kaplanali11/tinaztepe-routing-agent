@@ -10,6 +10,8 @@ metre cinsindendir. Ajan ise sayısal `length_km`, `speed_kph`, `mode`,
 from __future__ import annotations
 
 import math
+import re
+import unicodedata
 from typing import Dict, Hashable, Tuple
 
 import networkx as nx
@@ -25,6 +27,22 @@ SIGNAL_WAIT_MIN = 0.5  # trafik ışığı olan düğümde ortalama bekleme (dk)
 def _is_closed_edge(mid_lat: float, mid_lon: float) -> bool:
     """Kenar, Buca Metrosu inşaatı nedeniyle kapalı kapının (core/campus.py) bölgesinde mi?"""
     return in_closed_gate_zone(mid_lat, mid_lon)
+
+
+_TR_MAP = str.maketrans("çğıöşüâîû", "cgiosuaiu")
+_STRIP_WORDS = ("caddesi", "cad.", "bulvari", "blv.", "sokagi", "sokak", "sk.", "yanyolu", "yanyol")
+_ROAD_ALIASES = {"caherdudayev": "cahardudayev", "havalimanisosesi": "akcay"}
+
+
+def normalize_road_key(name: str) -> str:
+    """OSM yol adını İZUM cadde profiliyle O(1) eşleştirmek için normalize eder."""
+    if not name:
+        return ""
+    s = unicodedata.normalize("NFKC", str(name).lower()).translate(_TR_MAP)
+    for w in _STRIP_WORDS:
+        s = s.replace(w, "")
+    key = re.sub(r"[^a-z0-9]", "", s)
+    return _ROAD_ALIASES.get(key, key)
 
 
 def _to_float(value, default: float) -> float:
@@ -62,9 +80,12 @@ def load_drive_graph(path: str, skip_closed: bool = True) -> nx.MultiDiGraph:
             wait = 0.12  # şehir içi ana arter kavşak yavaşlaması
         else:
             wait = 0.0
+        raw_name = str(d.get("name", ""))
         g.add_edge(
             u, v, k, mode="drive", length_km=length_km, speed_kph=speed,
-            signal_wait_min=wait, highway=hw, mid_lat=mid_lat, mid_lon=mid_lon,
+            signal_wait_min=wait, highway=hw, name=raw_name,
+            road_key=normalize_road_key(raw_name),
+            mid_lat=mid_lat, mid_lon=mid_lon,
             geometry=d.get("geometry", ""),
             free_min=length_km / speed * 60.0 + wait,
         )
