@@ -79,6 +79,7 @@ r = plan_route(
 ```
 
 ```bash
+streamlit run app.py                            # harita arayüzü (K3)
 python -m core.planner                          # örnek karşılaştırma
 python core/mdp_agent.py                        # mock graf demosu
 python -m unittest discover -s tests -v         # testler
