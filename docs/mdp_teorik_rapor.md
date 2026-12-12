@@ -45,8 +45,16 @@ Value Iteration, V değerleri değişimi ε'dan küçük olana kadar bu güncell
 ## 6. Klasik Algoritmalarla Fark
 Dijkstra/A* ortalama süreyi tek bir sabit değerle temsil eder. MDP ajanı ise varış süresinin **dağılımını** hesaba katar. Ortalaması biraz yüksek ama gecikme riski düşük bir rota, riskli ama kısa görünen rotaya tercih edilebilir. Bu fark Hafta 11'deki karşılaştırmalı analizde ölçülecektir.
 
-## 7. Mevcut Sınırlamalar ve Sonraki Adımlar
-- Trafik katsayısı ve rötar olasılığı şimdilik yer tutucu fonksiyonlardır. Hafta 8'de K1'in gün/saat gecikme matrisiyle değiştirilecektir.
-- Gerçek OSMnx grafı ve GTFS verisi Hafta 9'da ajana bağlanacaktır.
-- Mevcut doğrulama mock bir NetworkX grafı üzerindedir (`python core/mdp_agent.py`).
+## 7. Veri Katmanı ve Ulaşım Altyapısı (K1)
+Başlangıçtaki yer tutucu fonksiyonlar ve örnek graflar yerine gerçek İzmir ulaşım verileri sisteme entegre edilmiştir:
 
+- **Karayolu Ağı (OSMnx & GraphML):** OpenStreetMap üzerinden Buca koridoru prototip grafı (`8.651` düğüm, `24.594` kenar) ve tüm kentsel İzmir sürüş ağı (`izmir_full_drive.graphml` — **`61.908` düğüm, `172.463` kenar**) çekilerek yerel diske önbelleklenmiştir (`core/data_loader.py`). `core/graph_adapter.py` aracılığıyla yol uzunlukları (`length_km`), hız limitleri (`speed_kph`), kavşak/trafik ışığı gecikmeleri (`signal_wait_min`) ve serbest akış süreleri (`free_min`) sayısal MDP parametrelerine dönüştürülmüştür.
+- **Çok Modlu Toplu Taşıma Ağı (GTFS):** **ESHOT, İZBAN, İzmir Metro ve Tramvay** olmak üzere 4 resmi GTFS kaynağı (`scripts/download_gtfs.py`) otomatik indirilip alt klasör yapıları düzleştirilerek tek çatı altında birleştirilmiştir. `core/transit_graph.py` üzerinde durak-sefer desenleri (`.pkl`) önbelleğe alınmış; moda özgü baz rötar riskleri (Metro %3, Tramvay %7, İZBAN %12, ESHOT %22) ve 350 m yarıçaplı aktarma yürüyüşleri grafa eklenmiştir.
+- **Kampüs Giriş Kapısı Kısıtları:** Buca Metrosu inşaatı nedeniyle kapalı olan **Batı Kapısı** hem karayolu kenarlarında hem de toplu taşıma durak eşleşmelerinde devre dışı bırakılmış; rota planlayıcı yalnızca aktif **Hukuk Fakültesi Kapısı** ve **Üst Giriş / Doğu Kapısı** üzerinden çalışacak şekilde yapılandırılmıştır.
+- **Trafik Kalibrasyonu ve Doğrulama:** İBB İZUM'un **72.967 resmi hız, araç sayım ve kaza ölçümünden** kalibre edilen 24 saatlik trafik profili (`izum_calibrated_profile.json`) modele bağlanmıştır. Bornova, Konak, Karşıyaka, Gaziemir, Şirinyer ve Buca Koop çıkışlı uçtan uca çok modlu rota testleri ile **15/15 birim test (`tests/test_core.py`)** hatasız doğrulanmıştır.
+
+## 8. Mevcut Varsayımlar ve Sınırlar
+- Zaman 5 dakikalık dilimlere ayrıklaştırılmıştır.
+- Yol ağı kentsel İzmir sınırlarını (Urla–Menderes–Çiğli–Karşıyaka–Bornova–Buca–Gaziemir) kapsar.
+- İZBAN GTFS takvim verisi tarihi geçmiş dönem kaydı içerdiğinden sefer düzeni ve hat sıklığı referansı olarak kullanılmaktadır.
+- `.env` dosyasında `HERE_API_KEY` veya `TOMTOM_API_KEY` tanımlandığında sokak bazlı canlı hız verileri İZUM profilinin üzerine öncelikli olarak uygulanır.
